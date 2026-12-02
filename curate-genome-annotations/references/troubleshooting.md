@@ -10,6 +10,8 @@ Set a master key or scoped API keys, or explicitly enable the isolated local byp
 - Start the app and MCP together with `npm run start-with-mcp`.
 - Confirm the Electron client is connected to the MCP listener.
 - Re-run `scripts/start_services.py --check-only` and inspect the missing-tool list.
+- Quick check: `GET /health` (or `codexomics status`) returns `mode`; it must
+  be `"tools"`. This is lighter than parsing `tools/list`.
 
 ## `SEARXNG_API_BASE_URL is empty`
 
@@ -46,6 +48,12 @@ Do not manufacture a minimal ChangeSet to hide missing evidence.
 
 If `workflow.status` is `completed` while `changeSetStatus` is `validation_failed`, DGR and report archival succeeded but CodeXomics rejected proposal materialization. Inspect `proposalMaterializationError` or `proposalReason`. Keep the task and attachment; after correcting the validator or configuration, rerun the same explicit target so CodeXomics retries the stored proposal.
 
+If a ChatBox direct run produced no ChangeSet on CodeXomics builds before PR #367
+(2026-11-30), the archive call was missing a `correlationId` and always failed
+silently, so no ChangeSet was ever created. Upgrade to a build containing #367
+and rerun the same target; the runner will archive correctly and materialize the
+ChangeSet.
+
 The runner persists a started task failure with `status: failed`, `retryable`, `failureCount`, and the original task ID. Daily selection treats that failed record as handled to prevent an unattended loop. Retry it explicitly with `--gene`, `--genes`, or `--gene-file`; the stable idempotency key resumes the existing task instead of starting unrelated research.
 
 ## ChangeSet is stale
@@ -60,6 +68,26 @@ quarantine the ledger and stop accepting work. Preserve the quarantined
 ledger, result sidecars, and PDFs. Restore a verified matching backup or
 follow the upstream recovery procedure after reconciling task and idempotency
 records.
+
+## ChatBox DGR task shows TASK_NOT_FOUND
+
+DGR returns this status when a task ID is no longer in its ledger. The ChatBox
+(PR #367, 2026-11-30) now treats it as a terminal state and marks the
+workflow record as `failed` rather than retrying indefinitely.
+
+Diagnose in order:
+
+1. Check whether the DGR process restarted between task submission and the poll.
+   A restart without a durable ledger discards all in-progress tasks.
+2. Confirm `DGR_MCP_TOKEN` is the same credential that was used to submit the
+   task. A different workspace bearer causes DGR to report the task as not found
+   even when it exists in a different workspace scope.
+3. Retrieve the original task ID from the workflow record
+   (`workflow.taskId`) and call `get-task-status` directly against DGR to
+   confirm the ledger state.
+
+If the task is genuinely gone, resubmit the same target. The stable idempotency
+key will start fresh research.
 
 ## Port already in use
 
