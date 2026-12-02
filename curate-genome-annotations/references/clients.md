@@ -54,6 +54,34 @@ client-specific fields only in a client-scoped copy when that client needs them:
 - WorkBuddy/CodeBuddy supports the same `allowed-tools` plus `disable: false`.
 - TRAE Work reads only `name` and `description` and ignores other keys.
 
+## CodeXomics command-line client
+
+CodeXomics ships a thin `codexomics` CLI that calls the app's MCP endpoint
+directly. It is useful for scripts, CI verification, and quick debugging
+without running the full Python runner.
+
+```bash
+# Confirm the app is in tools mode and check its version
+codexomics status
+# Returns JSON with appVersion and mode; mode must be "tools" for this skill.
+
+# List available annotation tools
+codexomics tools list
+codexomics tools describe resolve_annotation_target
+
+# Call a tool directly (--json for machine-readable output)
+codexomics tools call resolve_annotation_target \
+  --param locus_tag=lysC --param genome_id=<windowId> --json
+```
+
+Pass `--url` to point at a non-default MCP endpoint and `--token` for the
+API key. `--json` prints a stable envelope with error codes and exits non-zero
+on failure, so it is safe to use in shell conditionals.
+
+Timeouts and Ctrl-C cancel the in-flight server request cleanly. The `/health`
+endpoint (also checked by `codexomics status`) returns `appVersion` and `mode`
+and is lighter than parsing `tools/list` for a readiness check.
+
 ## Invoking the skill
 
 - Native skill discovery: name it `curate-genome-annotations` and ask the client

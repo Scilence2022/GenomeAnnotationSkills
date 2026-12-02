@@ -16,7 +16,7 @@ Use CodeXomics MCP tools mode as the only client-facing orchestration endpoint. 
    The target must be in the primary annotation set. For FASTA plus GFF, load
    or merge the features into that set before resolving targets.
 3. Call `list_genome_windows`, identify the correct window, and attach its `windowId` and `expected_genome` to subsequent calls.
-4. Call `resolve_annotation_target`. Require a supported gene-associated feature and a stable locus tag, protein identifier, or gene symbol. Co-located records resolve to CDS first, then a specific RNA/transcript feature, then generic gene.
+4. Call `resolve_annotation_target`. Require a supported gene-associated feature and a stable locus tag, protein identifier, or gene symbol. Co-located records resolve to CDS first, then a specific RNA/transcript feature, then generic gene. If the call returns an error of the form `"requires locus_tag + genome_id or protein_id + genome_id"`, the tool schema uses `anyOf` constraints and the supplied parameter names do not satisfy any branch. Run `tools/describe resolve_annotation_target` to inspect the current schema and confirm the exact field names required.
 5. Call `start_annotation_research`. The loaded genome supplies organism metadata when available; supply `organism` only as a fallback. For user PDFs, pass absolute paths in `researchDocumentPaths`; CodeXomics uploads them to DGR and binds the resulting content-addressed document IDs to the workflow.
 6. Save the returned `workflow.taskId` immediately.
 7. Poll `get_annotation_research_workflow` with bounded backoff. Terminal states are `completed`, `failed`, and `cancelled`. A completed DGR task may still produce no ChangeSet if evidence or target binding is insufficient.
@@ -53,6 +53,17 @@ Use a precise prompt such as:
 > For the loaded genome, refine only the feature resolved as `lysC`. Prefer CDS if the locus also has a generic gene record. Use Deep Gene Research for a thorough evidence search, exclude unrelated lysozyme-C results, create an evidence-backed annotation ChangeSet with a concise citation-rich Note, archive the full report, and stop before approval or application.
 
 For a list, include exact identifiers and require an independent target-resolution check for each. Ask the ChatBox to summarize task ID, report attachment, and ChangeSet ID per target.
+
+**Run recovery across restarts.** When CodeXomics is closed and reopened with
+the same genome file loaded, the ChatBox automatically resumes any unfinished
+DGR workflow runs and direct runs for that genome. First polls are staggered to
+avoid burst load. There is no need to resubmit a target that was in progress
+when the app closed.
+
+**Progress updates slow down for long runs.** The ChatBox polls with
+exponential backoff (starting at 5 s, up to 60 s, stopping after 8 consecutive
+failures). For a research run that takes several minutes, progress dock updates
+will become less frequent over time; this is normal and does not indicate a hang.
 
 ## Gene selection
 
